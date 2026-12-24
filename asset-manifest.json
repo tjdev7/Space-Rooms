@@ -1,15 +1,15 @@
 {
   "files": {
-    "main.css": "/Space-Rooms/static/css/main.b627a568.css",
-    "main.js": "/Space-Rooms/static/js/main.6820fa34.js",
+    "main.css": "/Space-Rooms/static/css/main.28badf48.css",
+    "main.js": "/Space-Rooms/static/js/main.e4d0ed4f.js",
     "static/js/453.703c6394.chunk.js": "/Space-Rooms/static/js/453.703c6394.chunk.js",
     "index.html": "/Space-Rooms/index.html",
-    "main.b627a568.css.map": "/Space-Rooms/static/css/main.b627a568.css.map",
-    "main.6820fa34.js.map": "/Space-Rooms/static/js/main.6820fa34.js.map",
+    "main.28badf48.css.map": "/Space-Rooms/static/css/main.28badf48.css.map",
+    "main.e4d0ed4f.js.map": "/Space-Rooms/static/js/main.e4d0ed4f.js.map",
     "453.703c6394.chunk.js.map": "/Space-Rooms/static/js/453.703c6394.chunk.js.map"
   },
   "entrypoints": [
-    "static/css/main.b627a568.css",
-    "static/js/main.6820fa34.js"
+    "static/css/main.28badf48.css",
+    "static/js/main.e4d0ed4f.js"
   ]
 }
