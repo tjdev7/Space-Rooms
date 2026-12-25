@@ -1,4 +1,3 @@
-// src/App.js
 import { useEffect, useState } from 'react';
 import { HashRouter, Routes, Route } from 'react-router-dom';
 import './App.css';
@@ -7,6 +6,7 @@ import BookingModal from './components/BookingModal';
 import Home from './pages/Home';
 import Bookings from './pages/Bookings';
 import RoomDetail from './pages/RoomDetail';
+import Calendar from './pages/Calendar';
 import NotFound from './pages/NotFound';
 import { initialRooms, initialBookings } from './data';
 
@@ -16,37 +16,75 @@ export default function App() {
     const saved = localStorage.getItem('bookings');
     return saved ? JSON.parse(saved) : initialBookings;
   });
-  const [selectedRoom, setSelectedRoom] = useState(null);
+  const [modalState, setModalState] = useState(null); // { room, booking? }
   const [notification, setNotification] = useState(null);
+
+  // Dark mode state
+  const [theme, setTheme] = useState(() => {
+    const saved = localStorage.getItem('theme');
+    if (saved) return saved;
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
 
   useEffect(() => {
     localStorage.setItem('bookings', JSON.stringify(bookings));
   }, [bookings]);
 
-  // Auto-dismiss success notification after 5 seconds
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('theme', theme);
+  }, [theme]);
+
   useEffect(() => {
     if (!notification) return;
     const timer = setTimeout(() => setNotification(null), 5000);
     return () => clearTimeout(timer);
   }, [notification]);
 
-  const addBooking = data => {
+  const openBook = room => setModalState({ room, booking: null });
+  const openEdit = booking => {
+    const room = rooms.find(r => r.id === booking.roomId);
+    if (room) setModalState({ room, booking });
+  };
+  const closeModal = () => setModalState(null);
+
+  const addBookings = payload => {
+    const { roomId, dates, timeSlot, bookedBy } = payload;
+
     setBookings(prev => {
-      const newId = prev.length ? Math.max(...prev.map(b => b.id)) + 1 : 1;
-      return [...prev, { id: newId, ...data }];
+      let nextId = prev.length ? Math.max(...prev.map(b => b.id)) + 1 : 1;
+      const newItems = dates.map(date => ({
+        id: nextId++,
+        roomId,
+        date,
+        timeSlot,
+        bookedBy,
+      }));
+      return [...prev, ...newItems];
     });
 
-    localStorage.setItem('bookedBy', data.bookedBy);
+    localStorage.setItem('bookedBy', bookedBy);
 
-    const room = rooms.find(r => r.id === data.roomId);
+    const room = rooms.find(r => r.id === roomId);
     setNotification({
-      roomName: room ? room.name : 'Room',
-      date: data.date,
-      timeSlot: data.timeSlot,
-      bookedBy: data.bookedBy,
+      title: dates.length > 1 ? `${dates.length} recurring bookings confirmed!` : 'Booking successful!',
+      message: `${room?.name || 'Room'} on ${dates.length > 1 ? `${dates.length} dates` : dates[0]} at ${timeSlot}`,
     });
 
-    setSelectedRoom(null);
+    closeModal();
+  };
+
+  const updateBooking = updated => {
+    setBookings(prev => prev.map(b => (b.id === updated.id ? updated : b)));
+    localStorage.setItem('bookedBy', updated.bookedBy);
+
+    const room = rooms.find(r => r.id === updated.roomId);
+    setNotification({
+      title: 'Booking updated!',
+      message: `${room?.name || 'Room'} on ${updated.date} at ${updated.timeSlot}`,
+    });
+
+    closeModal();
   };
 
   const cancelBooking = id =>
@@ -62,12 +100,16 @@ export default function App() {
       <div className="app">
         <header>
           <h1>📅 Space Rooms</h1>
-          <Nav />
+          <Nav theme={theme} onToggleTheme={() => setTheme(t => (t === 'dark' ? 'light' : 'dark'))} />
         </header>
 
         <main>
           <Routes>
-            <Route path="/" element={<Home rooms={rooms} onBook={setSelectedRoom} />} />
+            <Route path="/" element={<Home rooms={rooms} bookings={bookings} onBook={openBook} />} />
+            <Route
+              path="/calendar"
+              element={<Calendar rooms={rooms} bookings={bookings} onEdit={openEdit} />}
+            />
             <Route
               path="/bookings"
               element={
@@ -75,36 +117,35 @@ export default function App() {
                   bookings={bookings}
                   rooms={rooms}
                   onCancel={cancelBooking}
+                  onEdit={openEdit}
                   onReset={resetData}
                 />
               }
             />
             <Route
               path="/rooms/:roomId"
-              element={<RoomDetail rooms={rooms} bookings={bookings} onBook={setSelectedRoom} />}
+              element={<RoomDetail rooms={rooms} bookings={bookings} onBook={openBook} />}
             />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </main>
 
-        {selectedRoom && (
+        {modalState && (
           <BookingModal
-            room={selectedRoom}
+            room={modalState.room}
+            booking={modalState.booking}
             bookings={bookings}
-            onSubmit={addBooking}
-            onClose={() => setSelectedRoom(null)}
+            onSubmit={modalState.booking ? updateBooking : addBookings}
+            onClose={closeModal}
           />
         )}
 
-        {/* Success toast */}
         {notification && (
           <div className="toast-success" role="status" aria-live="polite">
             <div className="toast-icon" aria-hidden="true">✓</div>
             <div className="toast-content">
-              <strong>Booking successful!</strong>
-              <p>
-                {notification.roomName} on {notification.date} at {notification.timeSlot}
-              </p>
+              <strong>{notification.title}</strong>
+              <p>{notification.message}</p>
             </div>
             <button
               type="button"
