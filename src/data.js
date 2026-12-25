@@ -15,4 +15,44 @@ export const TIME_SLOTS = [
   '13:00-14:00', '14:00-15:00', '15:00-16:00', '16:00-17:00',
 ];
 
-export const todayStr = () => new Date().toISOString().split('T')[0];
+/** Local YYYY-MM-DD string (avoids UTC timezone shift) */
+export const toDateStr = (date = new Date()) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+export const todayStr = () => toDateStr(new Date());
+
+/** Parse YYYY-MM-DD as local date */
+export const parseDateStr = str => {
+  const [y, m, d] = str.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+/** Add N days to YYYY-MM-DD and return YYYY-MM-DD */
+export const addDays = (dateStr, days) => {
+  const d = parseDateStr(dateStr);
+  d.setDate(d.getDate() + days);
+  return toDateStr(d);
+};
+
+/** Monday of the week containing date */
+export const getStartOfWeek = date => {
+  const d = new Date(date);
+  const day = d.getDay();
+  const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Monday start
+  d.setDate(diff);
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+
+/** Generate recurring dates (weekly) starting from startDateStr */
+export const getRecurringDates = (startDateStr, weeks) => {
+  const dates = [];
+  for (let i = 0; i < weeks; i++) {
+    dates.push(addDays(startDateStr, i * 7));
+  }
+  return dates;
+};

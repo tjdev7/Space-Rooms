@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
-import { TIME_SLOTS, todayStr } from '../data';
+import { TIME_SLOTS, todayStr, getRecurringDates } from '../data';
 
-export default function BookingModal({ room, bookings, onSubmit, onClose }) {
+export default function BookingModal({ room, booking, bookings, onSubmit, onClose }) {
+  const isEditing = Boolean(booking);
+
   const [form, setForm] = useState({
-    date: '',
-    timeSlot: TIME_SLOTS[0],
-    bookedBy: localStorage.getItem('bookedBy') || '',
+    date: booking?.date || '',
+    timeSlot: booking?.timeSlot || TIME_SLOTS[0],
+    bookedBy: booking?.bookedBy || localStorage.getItem('bookedBy') || '',
+    repeatWeeks: 1,
   });
   const [touched, setTouched] = useState({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -18,14 +21,40 @@ export default function BookingModal({ room, bookings, onSubmit, onClose }) {
 
   const availableSlots = TIME_SLOTS.filter(
     slot => !bookings.some(
-      b => b.roomId === room.id && b.date === form.date && b.timeSlot === slot
+      b =>
+        b.id !== booking?.id &&
+        b.roomId === room.id &&
+        b.date === form.date &&
+        b.timeSlot === slot
     )
   );
+
+  const recurringDates = !isEditing
+    ? getRecurringDates(form.date || todayStr(), Number(form.repeatWeeks) || 1)
+    : [form.date];
+
+  const conflictDates = form.date
+    ? recurringDates.filter(d =>
+        bookings.some(
+          b =>
+            b.id !== booking?.id &&
+            b.roomId === room.id &&
+            b.date === d &&
+            b.timeSlot === form.timeSlot
+        )
+      )
+    : [];
 
   const errors = {};
   if (!form.date) errors.date = 'Please select a date.';
   else if (form.date < todayStr()) errors.date = 'You cannot book a room in the past.';
   if (!form.timeSlot) errors.timeSlot = 'Please choose a time slot.';
+  else if (form.date && availableSlots.length > 0 && !availableSlots.includes(form.timeSlot)) {
+    errors.timeSlot = 'That slot is already booked. Choose another.';
+  }
+  if (conflictDates.length > 0) {
+    errors.repeat = `Conflicts on: ${conflictDates.join(', ')}. Choose another slot or fewer weeks.`;
+  }
   if (!form.bookedBy.trim()) errors.bookedBy = 'Please enter your name.';
 
   const isValid = Object.keys(errors).length === 0;
@@ -33,7 +62,7 @@ export default function BookingModal({ room, bookings, onSubmit, onClose }) {
 
   const handleDateChange = date => {
     const taken = bookings
-      .filter(b => b.roomId === room.id && b.date === date)
+      .filter(b => b.id !== booking?.id && b.roomId === room.id && b.date === date)
       .map(b => b.timeSlot);
     const avail = TIME_SLOTS.filter(s => !taken.includes(s));
     setForm(prev => ({
@@ -48,12 +77,24 @@ export default function BookingModal({ room, bookings, onSubmit, onClose }) {
     e.preventDefault();
     setSubmitAttempted(true);
     if (!isValid) return;
-    onSubmit({
-      roomId: room.id,
-      date: form.date,
-      timeSlot: form.timeSlot,
-      bookedBy: form.bookedBy.trim(),
-    });
+
+    if (isEditing) {
+      onSubmit({
+        id: booking.id,
+        roomId: room.id,
+        date: form.date,
+        timeSlot: form.timeSlot,
+        bookedBy: form.bookedBy.trim(),
+      });
+    } else {
+      const dates = getRecurringDates(form.date, Number(form.repeatWeeks) || 1);
+      onSubmit({
+        roomId: room.id,
+        dates,
+        timeSlot: form.timeSlot,
+        bookedBy: form.bookedBy.trim(),
+      });
+    }
   };
 
   return (
@@ -65,7 +106,9 @@ export default function BookingModal({ room, bookings, onSubmit, onClose }) {
         aria-modal="true"
         aria-labelledby="modal-title"
       >
-        <h2 id="modal-title">Book {room.name}</h2>
+        <h2 id="modal-title">
+          {isEditing ? `Edit booking — ${room.name}` : `Book ${room.name}`}
+        </h2>
         <p>Capacity: {room.capacity}</p>
 
         <form onSubmit={handleSubmit} noValidate>
@@ -75,7 +118,7 @@ export default function BookingModal({ room, bookings, onSubmit, onClose }) {
               id="booking-date"
               type="date"
               value={form.date}
-              min={todayStr()}
+              min={isEditing ? undefined : todayStr()}
               onChange={e => handleDateChange(e.target.value)}
               onBlur={() => setTouched(t => ({ ...t, date: true }))}
               aria-invalid={!!showError('date')}
@@ -102,7 +145,31 @@ export default function BookingModal({ room, bookings, onSubmit, onClose }) {
                 ))}
               </select>
             )}
+            {showError('timeSlot') && <p className="field-error">{errors.timeSlot}</p>}
           </div>
+
+          {!isEditing && (
+            <div className="form-group">
+              <label htmlFor="booking-repeat">Repeat weekly:</label>
+              <select
+                id="booking-repeat"
+                value={form.repeatWeeks}
+                onChange={e => {
+                  setForm({ ...form, repeatWeeks: Number(e.target.value) });
+                  setTouched(t => ({ ...t, repeat: true }));
+                }}
+              >
+                <option value={1}>Does not repeat</option>
+                <option value={2}>Weekly for 2 weeks</option>
+                <option value={3}>Weekly for 3 weeks</option>
+                <option value={4}>Weekly for 4 weeks</option>
+              </select>
+              {Number(form.repeatWeeks) > 1 && form.date && conflictDates.length === 0 && (
+                <p className="field-hint">Will book: {recurringDates.join(', ')}</p>
+              )}
+              {errors.repeat && <p className="field-error">{errors.repeat}</p>}
+            </div>
+          )}
 
           <div className="form-group">
             <label htmlFor="booking-name">Your Name:</label>
@@ -120,7 +187,9 @@ export default function BookingModal({ room, bookings, onSubmit, onClose }) {
 
           <div className="modal-actions">
             <button type="button" onClick={onClose}>Cancel</button>
-            <button type="submit" disabled={!isValid}>Confirm Booking</button>
+            <button type="submit" disabled={!isValid}>
+              {isEditing ? 'Save Changes' : 'Confirm Booking'}
+            </button>
           </div>
         </form>
       </div>
